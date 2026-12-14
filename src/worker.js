@@ -278,7 +278,8 @@ async function aiJson(env, ctx, args) {
   try { const r = parseJson(await aiText(env, args)); aiResult(env, ctx); return r; }
   catch (e) {
     aiResult(env, ctx, e);
-    if (!["rate_limited", "unavailable", "bad_json"].includes(e.code) || args.tier === "quick") throw e;
+    const again = e.code === "bad_json" || (provider(env) === "claude" && ["rate_limited", "unavailable"].includes(e.code));
+    if (!again || args.tier === "quick") throw e;
     const r = parseJson(await aiText(env, { ...args, tier: "quick" })); aiResult(env, ctx); return r;
   }
 }
@@ -292,25 +293,39 @@ async function anthropic(env, { messages, prompt, images, tier, maxTokens, strea
   if (!r.ok) aiFail("anthropic", r.status, await r.text());
   return r;
 }
+// Model band (503), limit tugagan (429) yoki topilmasa (404) — navbatdagi Gemini modeliga oʻtiladi
+function modelChain(main, quick, extra, tier) {
+  const list = (tier === "quick" ? [quick, main] : [main, quick]).concat(String(extra || "").split(",")).map(x => String(x || "").trim()).filter(Boolean);
+  return [...new Set(list)].slice(0, 4);
+}
+const RETRY = s => s === 429 || s === 503 || s === 500 || s === 404 || s === 529;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function gemini(env, { messages, prompt, images, tier, json: wantJson, stream }) {
-  const model = tier === "quick" ? (env.GEMINI_MODEL_QUICK || "gemini-3.5-flash-lite") : (env.GEMINI_MODEL_MAIN || "gemini-3.8-flash");
+  const models = modelChain(env.GEMINI_MODEL_MAIN || "gemini-3.8-flash", env.GEMINI_MODEL_QUICK || "gemini-3.5-flash-lite", env.GEMINI_FALLBACKS ?? "gemini-3.6-flash,gemini-3.1-flash-lite", tier);
   const base = env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
-  const url = `${base}/v1beta/models/${encodeURIComponent(model)}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`;
   const contents = toMessages(messages, prompt, images).map(m => ({
     role: m.role === "assistant" ? "model" : "user",
     parts: typeof m.content === "string" ? [{ text: m.content }] : m.content.map(c => c.type === "image" ? { inlineData: { mimeType: c.source.media_type, data: c.source.data } } : { text: c.text })
   }));
-  const body = { contents, generationConfig: { maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: "low" }, ...(wantJson ? { responseMimeType: "application/json" } : {}) } };
-  const call = () => fetch(url, { method: "POST", headers: { "x-goog-api-key": aiKeys(env).gemini, "content-type": "application/json" }, body: JSON.stringify(body) });
-  let r = await call();
-  if (r.status === 400) {
+  let first = null;
+  for (let i = 0; i < models.length; i++) {
+    const url = `${base}/v1beta/models/${encodeURIComponent(models[i])}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`;
+    const body = { contents, generationConfig: { maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: "low" }, ...(wantJson ? { responseMimeType: "application/json" } : {}) } };
+    const call = () => fetch(url, { method: "POST", headers: { "x-goog-api-key": aiKeys(env).gemini, "content-type": "application/json" }, body: JSON.stringify(body) });
+    let r = await call();
+    if (r.status === 400) {
+      const t = await r.text();
+      if (!/thinking/i.test(t)) aiFail("gemini", 400, t);
+      delete body.generationConfig.thinkingConfig; // eski modellar bu sozlamani bilmaydi
+      r = await call();
+    }
+    if (r.ok) return r;
     const t = await r.text();
-    if (!/thinking/i.test(t)) aiFail("gemini", 400, t);
-    delete body.generationConfig.thinkingConfig; // eski modellar bu sozlamani bilmaydi
-    r = await call();
+    if (!RETRY(r.status) || i === models.length - 1) { if (first && r.status === 404) aiFail("gemini", first[0], first[1]); aiFail("gemini", r.status, t); }
+    console.log("gemini", models[i], r.status, "→ keyingi model");
+    if (!first || first[0] === 404) first = [r.status, t];
+    await sleep(r.status === 404 ? 0 : 700);
   }
-  if (!r.ok) aiFail("gemini", r.status, await r.text());
-  return r;
 }
 // Gemini javobidan matnni ajratish; bloklangan boʻlsa — "refused"
 function gemChunk(j) {
@@ -405,13 +420,20 @@ function ttsFail(name, status, text) {
 let ttsOkSeen = false;
 function ttsNote(env, ctx, v) { ctx.waitUntil(env.DB.prepare("INSERT INTO meta (k,v) VALUES ('tts_last',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(JSON.stringify(v)).run().catch(() => {})); }
 async function geminiTts(env, text, voiceKey) {
+  const models = modelChain(env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "", "main");
+  for (let i = 0; i < models.length; i++) {
+    try { return await geminiTts1(env, text, voiceKey, models[i]); }
+    catch (e) { if (i === models.length - 1 || !(e.diag && RETRY(+String(e.diag.code).split(" ")[1]))) throw e; console.log("gemini tts", models[i], e.diag.code, "→ keyingi model"); await sleep(500); }
+  }
+}
+async function geminiTts1(env, text, voiceKey, model) {
   const [voice, style] = GVOICES[voiceKey] || GVOICES.airy;
   const base = env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
   const r = await fetch(base + "/v1beta/interactions", {
     method: "POST",
     headers: { "x-goog-api-key": aiKeys(env).gemini, "content-type": "application/json" },
     body: JSON.stringify({
-      model: env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts",
+      model,
       input: [{ type: "user_input", content: [{ type: "text", text, annotations: [{ type: "speech_metadata", style }] }] }],
       response_format: { type: "audio", mime_type: "audio/wav" },
       generation_config: { speech_config: [{ voice }] }
@@ -440,17 +462,17 @@ async function tts(env, ctx, A, b) {
   const pv = ttsProvider(env); if (!pv) fail(503, "tts_off", "Ovoz ulanmagan");
   const text = str(b.text, 1500).trim(); if (!text) fail(400, "bad_request");
   const vk = VOICES[b.voice] ? b.voice : "airy";
-  const key = new Request("https://tts.stchedu.local/" + await sha256(pv + ":" + vk + ":" + text));
-  const cache = caches.default, hit = await cache.match(key);
-  if (hit) return new Response(hit.body, hit);
+  // Bir marta yaratilgan ovoz bazada saqlanadi: Google limiti tejaladi, keyingi safar darhol ochiladi
+  const bid = "tts/" + await sha256(pv + ":" + vk + ":" + text);
+  const hit = await env.DB.prepare("SELECT mime, data FROM blobs WHERE id=?").bind(bid).first().catch(() => null);
+  if (hit && hit.data) return new Response(new Uint8Array(hit.data), { headers: { "content-type": hit.mime || "audio/wav", "cache-control": "public, max-age=2592000" } });
   await bump(env, A.U.id + ":tts", +(env.TTS_DAILY || 400));
   let bytes, type;
   try { [bytes, type] = pv === "gemini" ? await geminiTts(env, text, vk) : await azureTts(env, text, vk); }
   catch (e) { ttsOkSeen = false; ttsNote(env, ctx, e.diag || { ok: false, at: Date.now(), code: e.code || "error" }); throw e; }
   if (!ttsOkSeen) { ttsOkSeen = true; ttsNote(env, ctx, { ok: true, at: Date.now() }); }
-  const res = new Response(bytes, { headers: { "content-type": type, "cache-control": "public, max-age=2592000" } });
-  ctx.waitUntil(cache.put(key, res.clone()));
-  return res;
+  if (bytes.length < 1_900_000) ctx.waitUntil(env.DB.prepare("INSERT INTO blobs (id,mime,data) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING").bind(bid, type, bytes).run().catch(e => console.log("tts cache", e && e.message)));
+  return new Response(bytes, { headers: { "content-type": type, "cache-control": "public, max-age=2592000" } });
 }
 
 /* ---------- birinchi ishga tushish: jadvallar, namuna maʼlumotlar, admin paroli ---------- */
