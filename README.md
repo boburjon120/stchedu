@@ -32,7 +32,7 @@ Kompyuter va terminal kerak emas. Bazani, jadvallarni va namuna maʼlumotlarni C
 3. **GitHub**ni ulang. Cloudflare kodning nusxasini sizning GitHub hisobingizda yangi repozitoriyga joylaydi. Nomini `stchedu-app` kabi qoldiring. Xohlasangiz, **Private** qilib belgilang.
 4. Soʻralgan ikkita maxfiy qiymatni yozing:
    - **ADMIN_PASSWORD** — admin paroli (login: `admin`), kamida 8 belgi;
-   - **AI_API_KEY** — Gemini (`AIza...`) yoki Claude (`sk-ant-...`) kaliti. Qaysi biri ekanini sayt oʻzi aniqlaydi.
+   - **AI_API_KEY** — Gemini (`AQ.` yoki `AIza` bilan boshlanadi) yoki Claude (`sk-ant-...`) kaliti. Qaysi biri ekanini sayt oʻzi aniqlaydi.
 5. **DEMO_DATA** qiymati: `1` — namuna oʻquvchilar va vazifalar bilan, `0` — boʻsh baza.
 6. **Deploy** tugmasini bosing. 1–2 daqiqadan keyin sayt manzili chiqadi: `https://stchedu.<nom>.workers.dev`
 
@@ -58,22 +58,17 @@ Node.js (20 yoki undan yangi) kerak: https://nodejs.org → **LTS**.
    ```
    npx wrangler login
    ```
-4. Maʼlumotlar bazasini yarating:
-   ```
-   npx wrangler d1 create stchedu
-   ```
-   Javobdagi `"database_id": "..."` raqamini `wrangler.jsonc` faylidagi `database_id` oʻrniga qoʻying va saqlang.
-5. Saytni internetga chiqaring:
+4. Saytni internetga chiqaring (maʼlumotlar bazasi shu paytda oʻzi yaratiladi):
    ```
    npm run deploy
    ```
    Birinchi marta Cloudflare `workers.dev` uchun nom soʻrashi mumkin.
-6. Admin paroli va AI kalitini qoʻshing (har biridan keyin qiymatni joylab, Enter bosing):
+5. Admin paroli va AI kalitini qoʻshing (har biridan keyin qiymatni joylab, Enter bosing):
    ```
    npx wrangler secret put ADMIN_PASSWORD
    npx wrangler secret put AI_API_KEY
    ```
-7. Ovoz (ixtiyoriy): `npx wrangler secret put AZURE_SPEECH_KEY`, keyin `wrangler.jsonc` faylida `"AZURE_REGION": "westeurope"` deb yozib, yana `npm run deploy`.
+6. Ovoz (ixtiyoriy): `npx wrangler secret put AZURE_SPEECH_KEY`, keyin `wrangler.jsonc` faylida `"AZURE_REGION": "westeurope"` deb yozib, yana `npm run deploy`.
 
 Jadvallar va namuna maʼlumotlar birinchi ochilishda oʻzi yaratiladi.
 

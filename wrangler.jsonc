@@ -8,9 +8,7 @@
     {
       "binding": "DB",
       "database_name": "stchedu",
-      // Telefondan («Deploy to Cloudflare» tugmasi) oʻrnatilsa, Cloudflare bu raqamni oʻzi almashtiradi.
-      // Kompyuterdan oʻrnatilsa: «npx wrangler d1 create stchedu» bergan database_id ni shu yerga qoʻying.
-      "database_id": "9cb56ce3-6526-4fad-878e-3f6ab2778905",
+      // database_id kerak emas: birinchi «deploy»da Cloudflare «stchedu» bazasini oʻzi yaratib ulaydi.
       "migrations_dir": "migrations"
     }
   ],
