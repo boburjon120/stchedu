@@ -373,6 +373,17 @@ function wavWrap(pcm, rate) {
   h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, "data"); h.setUint32(40, pcm.length, true);
   const out = new Uint8Array(44 + pcm.length); out.set(new Uint8Array(h.buffer), 0); out.set(pcm, 44); return out;
 }
+// Ovoz xatosini tushunarli qilib qaytarish (admin «Ovozni sinash» tugmasida koʻrinadi)
+function ttsFail(name, status, text) {
+  let st = "", msg = "";
+  try { const j = JSON.parse(text); st = (j.error && j.error.status) || ""; msg = (j.error && j.error.message) || ""; } catch { msg = String(text || ""); }
+  msg = msg.replace(/AIza[\w-]+|AQ\.[\w.-]+|sk-ant-[\w-]+/g, "***").replace(/\s+/g, " ").slice(0, 160);
+  const e = new HttpErr(status === 429 ? 429 : 502, status === 429 ? "rate_limited" : "tts_failed", `Ovoz yaratilmadi (${name} ${status}${st ? " " + st : ""}${msg ? ": " + msg : ""})`);
+  e.diag = { ok: false, at: Date.now(), code: `${name} ${status}${st ? " " + st : ""}` };
+  throw e;
+}
+let ttsOkSeen = false;
+function ttsNote(env, ctx, v) { ctx.waitUntil(env.DB.prepare("INSERT INTO meta (k,v) VALUES ('tts_last',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(JSON.stringify(v)).run().catch(() => {})); }
 async function geminiTts(env, text, voiceKey) {
   const [voice, style] = GVOICES[voiceKey] || GVOICES.airy;
   const base = env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
@@ -386,7 +397,7 @@ async function geminiTts(env, text, voiceKey) {
       generation_config: { speech_config: [{ voice }] }
     })
   });
-  if (!r.ok) { const t = await r.text(); console.log("gemini tts error", r.status, t.slice(0, 400)); fail(r.status === 429 ? 429 : 502, r.status === 429 ? "rate_limited" : "tts_failed", "Ovoz yaratilmadi"); }
+  if (!r.ok) { const t = await r.text(); console.log("gemini tts error", r.status, t.slice(0, 400)); ttsFail("Gemini", r.status, t); }
   const j = await r.json();
   for (const st of j.steps || []) for (const c of st.content || []) {
     if (c && c.type === "audio" && c.data) {
@@ -396,13 +407,13 @@ async function geminiTts(env, text, voiceKey) {
     }
   }
   console.log("gemini tts: no audio", JSON.stringify(j).slice(0, 300));
-  fail(502, "tts_failed", "Ovoz yaratilmadi");
+  ttsFail("Gemini", 200, JSON.stringify({ error: { status: "NO_AUDIO", message: JSON.stringify(j).slice(0, 140) } }));
 }
 async function azureTts(env, text, voiceKey) {
   const [voice, rate, pitch] = VOICES[voiceKey] || VOICES.airy;
   const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="uz-UZ"><voice name="${voice}"><prosody rate="${rate}" pitch="${pitch}">${xmlEsc(text)}</prosody></voice></speak>`;
   const r = await fetch(env.AZURE_TTS_URL || `https://${env.AZURE_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`, { method: "POST", headers: { "Ocp-Apim-Subscription-Key": env.AZURE_SPEECH_KEY, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "stchedu" }, body: ssml });
-  if (!r.ok) { console.log("azure tts error", r.status, (await r.text()).slice(0, 300)); fail(r.status === 429 ? 429 : 502, r.status === 429 ? "rate_limited" : "tts_failed", "Ovoz yaratilmadi"); }
+  if (!r.ok) { const t = await r.text(); console.log("azure tts error", r.status, t.slice(0, 300)); ttsFail("Azure", r.status, t); }
   return [new Uint8Array(await r.arrayBuffer()), "audio/mpeg"];
 }
 async function tts(env, ctx, A, b) {
@@ -413,7 +424,10 @@ async function tts(env, ctx, A, b) {
   const cache = caches.default, hit = await cache.match(key);
   if (hit) return new Response(hit.body, hit);
   await bump(env, A.U.id + ":tts", +(env.TTS_DAILY || 400));
-  const [bytes, type] = pv === "gemini" ? await geminiTts(env, text, vk) : await azureTts(env, text, vk);
+  let bytes, type;
+  try { [bytes, type] = pv === "gemini" ? await geminiTts(env, text, vk) : await azureTts(env, text, vk); }
+  catch (e) { ttsOkSeen = false; ttsNote(env, ctx, e.diag || { ok: false, at: Date.now(), code: e.code || "error" }); throw e; }
+  if (!ttsOkSeen) { ttsOkSeen = true; ttsNote(env, ctx, { ok: true, at: Date.now() }); }
   const res = new Response(bytes, { headers: { "content-type": type, "cache-control": "public, max-age=2592000" } });
   ctx.waitUntil(cache.put(key, res.clone()));
   return res;
@@ -464,7 +478,7 @@ async function route(req, env, ctx, url) {
   if (M === "POST" && req.headers.get("x-stch") !== "1") fail(403, "csrf", "Notoʻgʻri soʻrov");
   const A = await auth(req, env);
 
-  if (p === "/api/config") { const pv = provider(env); return json({ ai: !!pv, provider: pv ? PNAME[pv] : null, tts: !!ttsProvider(env), ttsProvider: ttsProvider(env) === "gemini" ? "Gemini" : ttsProvider(env) ? "Azure" : null }); }
+  if (p === "/api/config") { const pv = provider(env), tl = await env.DB.prepare("SELECT v FROM meta WHERE k='tts_last'").first().catch(() => null); let ttsLast = null; try { ttsLast = tl ? JSON.parse(tl.v) : null; } catch {} return json({ ai: !!pv, provider: pv ? PNAME[pv] : null, ttsLast, tts: !!ttsProvider(env), ttsProvider: ttsProvider(env) === "gemini" ? "Gemini" : ttsProvider(env) ? "Azure" : null }); }
 
   if (p === "/api/login" && M === "POST") {
     const b = await body(req, 10000), login = str(b.login, 60).trim().toLowerCase(), ip = req.headers.get("cf-connecting-ip") || "local";

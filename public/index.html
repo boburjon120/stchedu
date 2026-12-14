@@ -691,7 +691,7 @@ const one=(c,id)=>T.has(c+"/"+id)?null:(L[c][id]||D[c][id]||null);
 const acc=id=>one("accounts",id),first=n=>String(n||"").split(" ")[0];
 const pupils=g=>all("accounts").filter(a=>a.role==="student"&&+a.grade===+g).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
 const initials=n=>String(n||"?").split(" ").map(x=>x[0]||"").join("").slice(0,2).toUpperCase();
-function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),2800)}
+function toast(m,ms){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("on"),ms||2800)}
 async function hash(l,p){const s="stchedu:"+l+":"+p;try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return"f"+(h>>>0).toString(16)}}
 function md(t){let h="",list="";const inl=s=>s.replace(/\*\*(.+?)\*\*/g,"<b>$1</b>"),close=()=>{if(list){h+=`</${list}>`;list=""}};
  for(const raw of esc(t).split("\n")){const l=raw.trim();if(/^#{1,4}\s/.test(l)){close();h+=`<h3>${inl(l.replace(/^#+\s*/,""))}</h3>`}else if(/^[-*•]\s+/.test(l)){if(list!=="ul"){close();h+="<ul>";list="ul"}h+=`<li>${inl(l.replace(/^[-*•]\s+/,""))}</li>`}else if(/^\d+[.)]\s+/.test(l)){if(list!=="ol"){close();h+="<ol>";list="ol"}h+=`<li>${inl(l.replace(/^\d+[.)]\s+/,""))}</li>`}else if(!l)close();else{close();h+=`<p>${inl(l)}</p>`}}close();return h}
@@ -1592,13 +1592,25 @@ const SRV=(()=>{
  sample.json=async(p,o={})=>{const b={json:true,tier:o.modelTier==="quick"?"quick":"main",prompt:String(p)};if(o.images&&o.images.length)b.images=await Promise.all(o.images.map(toImg));return(await api("ai",b,{signal:o.signal})).json};
  sample.limits=async()=>({images:{mediaTypes:["image/jpeg","image/png","image/webp"]}});
 
- /* ovoz: server (Azure) orqali */
- let au=null,auDone=null;
- let ttsFails=0;
- const tts={async speak(text,o={}){await tts.stop();if(ttsFails>=3)throw err("not_granted");let r;try{r=await api("tts",{text:String(text).slice(0,1500),voice:o.voice},{raw:true});ttsFails=0}catch(e){if(e.code!=="cancelled"&&e.code!=="rate_limited")ttsFails++;throw e}const url=URL.createObjectURL(await r.blob()),a=au=new Audio(url);
-   return new Promise((res,rej)=>{const fin=x=>{URL.revokeObjectURL(url);if(au===a){au=null;auDone=null}x()};auDone=()=>fin(res);a.onended=()=>fin(res);a.onerror=()=>fin(()=>rej(err("tts_failed")));
-    a.play().catch(e=>fin(()=>rej(err(e&&e.name==="NotAllowedError"?"viewer_stopped":"tts_failed"))))})},
-  async stop(){if(au){au.pause();const f=auDone;au=null;auDone=null;if(f)f()}}};
+ /* ovoz: server orqali (Gemini yoki Azure). iPhone ovozni faqat teginishdan keyin ijro etadi,
+    shuning uchun bitta audio element birinchi teginishda «ochiladi» va keyin hamma gaplar shu orqali ijro etiladi */
+ const AU=new Audio();AU.preload="auto";AU.setAttribute("playsinline","");AU.setAttribute("webkit-playsinline","");
+ const SILENT="data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
+ let auOk=false,auP=null,auDone=null,ttsFails=0;
+ function auUnlock(){if(auOk||auP||auDone)return;try{AU.src=SILENT;const p=AU.play();auP=Promise.resolve(p).then(()=>{auOk=true}).catch(()=>{}).finally(()=>{auP=null})}catch(e){}}
+ ["pointerdown","touchend","click","keydown"].forEach(t=>addEventListener(t,auUnlock,{capture:true,passive:true}));
+ const tts={async speak(text,o={}){await tts.stop();if(ttsFails>=3)throw err("not_granted");let r;
+   try{r=await api("tts",{text:String(text).slice(0,1500),voice:o.voice},{raw:true});ttsFails=0}catch(e){if(e.code!=="cancelled"&&e.code!=="rate_limited")ttsFails++;throw e}
+   const blob=await r.blob();if(auP)await auP;const url=URL.createObjectURL(blob);
+   return new Promise((res,rej)=>{const fin=x=>{AU.onended=AU.onerror=null;URL.revokeObjectURL(url);if(auDone===done)auDone=null;x()};const done=()=>fin(res);auDone=done;
+    AU.onended=done;AU.onerror=()=>fin(()=>rej(err("tts_failed")));AU.src=url;
+    try{const p=AU.play();if(p)p.catch(e=>{if(auDone===done)fin(()=>rej(err(e&&e.name==="NotAllowedError"?"viewer_stopped":"tts_failed")))})}catch(e){fin(()=>rej(err("tts_failed")))}})},
+  async stop(){if(auDone){try{AU.pause()}catch(e){}const f=auDone;auDone=null;f()}}};
+ async function ttsTest(){if(!cfg.tts){toast("Ovoz ulanmagan: AI_API_KEY (Gemini) yoki Azure kalitini qoʻshing.");return}
+  ttsFails=0;toast("🔊 Ovoz tayyorlanmoqda…");
+  try{await tts.speak("Salom! Men Ayiqchaman. Ovoz ishlayapti!",{voice:"rounded"});toast("✅ Ovoz ishlayapti!")}
+  catch(e){toast(e.code==="viewer_stopped"?"Telefon ovozni ijro etishga ruxsat bermadi. Ovoz balandligini tekshirib, yana bosing.":"❌ "+(e.message&&e.message!==e.code?e.message:"Ovoz yaratilmadi ("+e.code+")"),9000);
+   try{const c=await api("config");cfg={...cfg,...c};render()}catch(x){}}}
 
  /* ovozni matnga: brauzerning Web Speech API si */
  function mkDict(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;let rec=null;const h={};const st=s=>{if(h.s)try{h.s({state:s})}catch(e){}};
@@ -1644,7 +1656,7 @@ const SRV=(()=>{
   try{const k="javoblar/"+id;if(pend[k])await pend[k].catch(()=>{});const b={id};if(img&&s.kind==="photo")b.img=await toImg(img);
    const j=await api("check",b,{signal:ctl.signal});delete busy[id];if(j.doc){CL.javoblar.set(id,{...j.doc,id});if(L.javoblar[id])delete L.javoblar[id]}emit(["javoblar"])}
   catch(e){delete busy[id];if(e.code==="image_rejected")toast("Rasmni oʻqib boʻlmadi: JPG yoki PNG yukla.");render();sync()}}
- function status(){return `<div class="set"><div><b>3. Server sozlamalari</b><small>AI${cfg.provider?` (${esc(cfg.provider)})`:""}: ${cfg.ai?"ulangan ✓":"ulanmagan — AI_API_KEY kalitini qoʻshing"} · Ovoz${cfg.ttsProvider?` (${esc(cfg.ttsProvider)})`:""}: ${cfg.tts?"ulangan ✓":"ulanmagan — multfilmlar yozuv bilan koʻrsatiladi"}. Maʼlumotlar Cloudflare D1 bazasida saqlanadi.</small></div><span class="pill ${cfg.ai?"p-ok":"p-warn"}">${cfg.ai?"AI ✓":"AI yoʻq"}</span></div>`}
+ function status(){return `<div class="set"><div><b>3. Server sozlamalari</b><small>AI${cfg.provider?` (${esc(cfg.provider)})`:""}: ${cfg.ai?"ulangan ✓":"ulanmagan — AI_API_KEY kalitini qoʻshing"} · Ovoz${cfg.ttsProvider?` (${esc(cfg.ttsProvider)})`:""}: ${cfg.tts?"ulangan ✓":"ulanmagan — multfilmlar yozuv bilan koʻrsatiladi"}${cfg.ttsLast&&!cfg.ttsLast.ok?` · <b style="color:#ff9b8a">oxirgi xato: ${esc(cfg.ttsLast.code||"")}</b>`:""}. Maʼlumotlar Cloudflare D1 bazasida saqlanadi.</small>${cfg.tts?`<div style="margin-top:8px"><button type="button" class="btn ghost sm" data-act="ttstest">🔊 Ovozni sinash</button></div>`:""}</div><span class="pill ${cfg.ai?"p-ok":"p-warn"}">${cfg.ai?"AI ✓":"AI yoʻq"}</span></div>`}
  /* telefon ilovasi (PWA): oʻrnatish tugmasi va offline rejim */
  const UA=navigator.userAgent||"",IOS=/iphone|ipad|ipod/i.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
  const PWA={evt:null,ios:IOS,
@@ -1668,7 +1680,7 @@ const SRV=(()=>{
   :`<p>Ilova bosh ekranda belgicha boʻlib turadi va toʻliq ekranda ochiladi.</p><ol class="pwa-steps">${step(1,`Chrome menyusini oching: yuqori oʻngdagi <b>⋮</b>`)}${step(2,`<b>«Ilovani oʻrnatish»</b> yoki <b>«Bosh ekranga qoʻshish»</b> ni tanlang`)}</ol><div><button type="button" class="btn" data-act="close">Tushunarli</button></div>`;
   openM(`<span class="eyebrow">📲 TELEFONGA OʻRNATISH</span><h2>STCHedu ilovasini oʻrnating</h2>${body}`)}
  async function pwaCopy(){const u=location.origin+"/";try{await navigator.clipboard.writeText(u);toast("Havola nusxalandi: "+u)}catch(e){prompt("Havolani nusxalang:",u)}}
- return{check,login,logout,addAcc,reset,weak,status,sync,pwaBtn,pwaInstall,pwaCopy};
+ return{check,login,logout,addAcc,reset,weak,status,sync,pwaBtn,pwaInstall,pwaCopy,ttsTest};
 })();
 
 /* ===== events + init ===== */
@@ -1679,7 +1691,7 @@ const ACT={
  srole:b=>{startRole=b.dataset.r;render()},openlogin:()=>{loginErr="";showPw=false;openM(loginM())},
  pw:()=>{showPw=!showPw;redrawM(loginM())},fill:b=>{$("#l-user").value=b.dataset.u;$("#l-pw").value=b.dataset.p;$("#l-pw").focus()},close:()=>closeM(),
  go:b=>{if(b.dataset.v==="practice"&&Q&&Q.done)Q=null;const u=user();if(b.dataset.v==="tq"&&u&&u.role==="student")all("savollar").filter(q=>q.sid===u.id&&q.reply&&!q.seen).forEach(q=>put("savollar",{...q,seen:true}));go(b.dataset.v)},menu:()=>{menu=!menu;render()},
- pwa:()=>SRV.pwaInstall(),pwacopy:()=>SRV.pwaCopy(),
+ pwa:()=>SRV.pwaInstall(),pwacopy:()=>SRV.pwaCopy(),ttstest:()=>SRV.ttsTest(),
  logout:()=>{if(window.STCH_SERVER)return SRV.logout();me=null;Q=null;closeM();try{localStorage.removeItem(LS+"-s")}catch(e){}V={v:"home"};nav=true;render();scrollTo(0,0)},
  notif:()=>{const u=user(),n=notices(u);openM(`<div class="mi">🔔</div><h2>Bildirishnomalar</h2><p>${n.length?"Sizga yangi xabarlar bor.":"Hozircha yangi xabar yoʻq. Ajoyib!"}</p>${n.slice(0,8).map(([i,t,d,id])=>`<div class="rowi"><span class="ic" style="background:#173c3b">${i}</span><div class="tx"><b>${esc(t)}</b><small>${esc(d)}</small></div>${id&&u.role!=="parent"?`<button type="button" class="btn ghost sm" data-act="${u.role==="teacher"?"tsub":"task"}" data-id="${esc(id)}">Ochish</button>`:""}</div>`).join("")}`)},
  lesson:b=>{go("lesson",b.dataset.id)},subj:b=>{subjF=b.dataset.s;if(V.v!=="lessons")go("lessons");else render()},
