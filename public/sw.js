@@ -1,5 +1,5 @@
 // STCHedu.ai — service worker: ilova qobigʻini saqlaydi, maʼlumotlar har doim serverdan olinadi
-const V = "stchedu-e3b2931c73";
+const V = "stchedu-8dd7e68456";
 const SHELL = ["/", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/icons/favicon-32.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

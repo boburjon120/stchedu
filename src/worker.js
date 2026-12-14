@@ -257,10 +257,30 @@ function provider(env) {
 const PNAME = { claude: "Claude", gemini: "Gemini" };
 function aiFail(name, status, text) {
   console.log(name + " error", status, String(text || "").slice(0, 500));
-  if (status === 429 || status === 529 || status === 503) fail(429, "rate_limited", "AI hozir band. Birozdan soʻng urinib koʻring.");
-  if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(text || "")) fail(503, "sampling_disabled", "AI kaliti notoʻgʻri");
-  if (/location is not supported/i.test(text || "")) fail(502, "unavailable", "AI bu hududda ishlamayapti");
-  fail(502, "unavailable", "AI javob bermadi");
+  let st = "", msg = "";
+  try { const j = JSON.parse(text); st = (j.error && (j.error.status || j.error.type)) || ""; msg = (j.error && j.error.message) || ""; } catch { msg = String(text || ""); }
+  msg = msg.replace(/AIza[\w-]+|AQ\.[\w.-]+|sk-ant-[\w-]+/g, "***").replace(/\s+/g, " ").slice(0, 160);
+  const mk = (h, c, m) => { const e = new HttpErr(h, c, m); e.diag = { ok: false, at: Date.now(), code: `${name} ${status}${st ? " " + st : ""}`, msg }; return e; };
+  if (status === 429 || status === 529 || status === 503) throw mk(429, "rate_limited", "AI hozir band. Birozdan soʻng urinib koʻring.");
+  if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(text || "")) throw mk(503, "sampling_disabled", "AI kaliti notoʻgʻri");
+  if (/location is not supported/i.test(text || "")) throw mk(502, "unavailable", "AI bu hududda ishlamayapti");
+  throw mk(502, "unavailable", "AI javob bermadi");
+}
+let aiOkSeen = false;
+function aiNote(env, ctx, v) { ctx.waitUntil(env.DB.prepare("INSERT INTO meta (k,v) VALUES ('ai_last',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(JSON.stringify(v)).run().catch(() => {})); }
+function aiResult(env, ctx, e) {
+  if (!e) { if (!aiOkSeen) { aiOkSeen = true; aiNote(env, ctx, { ok: true, at: Date.now() }); } return; }
+  if (e.code === "cancelled") return;
+  aiOkSeen = false; aiNote(env, ctx, e.diag || { ok: false, at: Date.now(), code: e.code || "error", msg: e.code === "bad_json" ? "AI javobi JSON emas edi" : "" });
+}
+// JSON soʻrov: xato boʻlsa, bir marta tezkor model bilan qayta urinadi
+async function aiJson(env, ctx, args) {
+  try { const r = parseJson(await aiText(env, args)); aiResult(env, ctx); return r; }
+  catch (e) {
+    aiResult(env, ctx, e);
+    if (!["rate_limited", "unavailable", "bad_json"].includes(e.code) || args.tier === "quick") throw e;
+    const r = parseJson(await aiText(env, { ...args, tier: "quick" })); aiResult(env, ctx); return r;
+  }
 }
 async function anthropic(env, { messages, prompt, images, tier, maxTokens, stream }) {
   const base = env.ANTHROPIC_BASE_URL || "https://api.anthropic.com";
@@ -478,7 +498,7 @@ async function route(req, env, ctx, url) {
   if (M === "POST" && req.headers.get("x-stch") !== "1") fail(403, "csrf", "Notoʻgʻri soʻrov");
   const A = await auth(req, env);
 
-  if (p === "/api/config") { const pv = provider(env), tl = await env.DB.prepare("SELECT v FROM meta WHERE k='tts_last'").first().catch(() => null); let ttsLast = null; try { ttsLast = tl ? JSON.parse(tl.v) : null; } catch {} return json({ ai: !!pv, provider: pv ? PNAME[pv] : null, ttsLast, tts: !!ttsProvider(env), ttsProvider: ttsProvider(env) === "gemini" ? "Gemini" : ttsProvider(env) ? "Azure" : null }); }
+  if (p === "/api/config") { const pv = provider(env), rs = await env.DB.prepare("SELECT k, v FROM meta WHERE k IN ('tts_last','ai_last')").all().catch(() => ({ results: [] })); const ml = {}; for (const x of rs.results || []) { try { ml[x.k] = JSON.parse(x.v); } catch {} } return json({ ai: !!pv, provider: pv ? PNAME[pv] : null, aiLast: ml.ai_last || null, ttsLast: ml.tts_last || null, tts: !!ttsProvider(env), ttsProvider: ttsProvider(env) === "gemini" ? "Gemini" : ttsProvider(env) ? "Azure" : null }); }
 
   if (p === "/api/login" && M === "POST") {
     const b = await body(req, 10000), login = str(b.login, 60).trim().toLowerCase(), ip = req.headers.get("cf-connecting-ip") || "local";
@@ -583,9 +603,11 @@ async function route(req, env, ctx, url) {
     const a = need(A), b = await body(req, 8_000_000);
     await bump(env, a.U.id + ":ai", aiLimit(env, a.U));
     const args = { messages: b.messages, prompt: b.prompt, images: b.images, tier: b.tier, json: !!b.json, maxTokens: b.json ? 2500 : 3000 };
-    if (b.stream && !b.json) return aiStream(env, ctx, args);
-    const text = await aiText(env, args);
-    return json(b.json ? { json: parseJson(text) } : { text });
+    if (b.json) return json({ json: await aiJson(env, ctx, args) });
+    try {
+      const out = b.stream ? await aiStream(env, ctx, args) : json({ text: await aiText(env, args) });
+      aiResult(env, ctx); return out;
+    } catch (e) { aiResult(env, ctx, e); throw e; }
   }
   if (p === "/api/check" && M === "POST") {
     const a = need(A), b = await body(req, 8_000_000), id = String(b.id || "");
@@ -598,7 +620,7 @@ async function route(req, env, ctx, url) {
     await bump(env, a.U.id + ":ai", aiLimit(env, a.U));
     const img = s.kind === "photo" ? (/^data:image\/(jpeg|png|webp);base64,/.test(String(b.img || "")) ? b.img : s.thumb) : null;
     try {
-      const r = parseJson(await aiText(env, { prompt: checkPrompt(t, s, !!img), images: img ? [img] : [], json: true, maxTokens: 1500 }));
+      const r = await aiJson(env, ctx, { prompt: checkPrompt(t, s, !!img), images: img ? [img] : [], json: true, maxTokens: 1500 });
       const c = norm(r, !!img), cur = await getDoc(env, "javoblar", id) || s;
       const saved = await writeDoc(env, "javoblar", id, { ...cur, status: "done", check: c, text: cur.kind === "photo" ? (c.transcript || cur.text || "") : cur.text, err: "" });
       return json({ doc: project(a, "javoblar", saved) });

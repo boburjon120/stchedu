@@ -1606,6 +1606,12 @@ const SRV=(()=>{
     AU.onended=done;AU.onerror=()=>fin(()=>rej(err("tts_failed")));AU.src=url;
     try{const p=AU.play();if(p)p.catch(e=>{if(auDone===done)fin(()=>rej(err(e&&e.name==="NotAllowedError"?"viewer_stopped":"tts_failed")))})}catch(e){fin(()=>rej(err("tts_failed")))}})},
   async stop(){if(auDone){try{AU.pause()}catch(e){}const f=auDone;auDone=null;f()}}};
+ async function aiTest(){if(!sampleFn){toast("AI ulanmagan: AI_API_KEY kalitini qoʻshing.",6000);return}
+  toast("🤖 Sinov multfilmi tayyorlanmoqda… 20–40 soniya kuting",45000);
+  try{const r=await sampleFn.json(scenePrompt({g:2,text:"Nega qishda suv muzlaydi?",ctx:"",img:false,prev:"",wrong:""}));const sc=cleanScene(r);
+   toast(sc.err?"❌ AI javob berdi, lekin multfilm chiqmadi: "+sc.err:`✅ AI ishlayapti! Multfilm: «${sc.title}», ${sc.steps.length} ta sahna`,9000)}
+  catch(e){let d="";try{const c=await api("config");cfg={...cfg,...c};const L=c.aiLast;d=L&&!L.ok?` — ${L.code}${L.msg?": "+L.msg:""}`:""}catch(x){}
+   toast("❌ AI xatosi ("+(e.code||"error")+")"+d,15000);render()}}
  async function ttsTest(){if(!cfg.tts){toast("Ovoz ulanmagan: AI_API_KEY (Gemini) yoki Azure kalitini qoʻshing.");return}
   ttsFails=0;toast("🔊 Ovoz tayyorlanmoqda…");
   try{await tts.speak("Salom! Men Ayiqchaman. Ovoz ishlayapti!",{voice:"rounded"});toast("✅ Ovoz ishlayapti!")}
@@ -1656,7 +1662,7 @@ const SRV=(()=>{
   try{const k="javoblar/"+id;if(pend[k])await pend[k].catch(()=>{});const b={id};if(img&&s.kind==="photo")b.img=await toImg(img);
    const j=await api("check",b,{signal:ctl.signal});delete busy[id];if(j.doc){CL.javoblar.set(id,{...j.doc,id});if(L.javoblar[id])delete L.javoblar[id]}emit(["javoblar"])}
   catch(e){delete busy[id];if(e.code==="image_rejected")toast("Rasmni oʻqib boʻlmadi: JPG yoki PNG yukla.");render();sync()}}
- function status(){return `<div class="set"><div><b>3. Server sozlamalari</b><small>AI${cfg.provider?` (${esc(cfg.provider)})`:""}: ${cfg.ai?"ulangan ✓":"ulanmagan — AI_API_KEY kalitini qoʻshing"} · Ovoz${cfg.ttsProvider?` (${esc(cfg.ttsProvider)})`:""}: ${cfg.tts?"ulangan ✓":"ulanmagan — multfilmlar yozuv bilan koʻrsatiladi"}${cfg.ttsLast&&!cfg.ttsLast.ok?` · <b style="color:#ff9b8a">oxirgi xato: ${esc(cfg.ttsLast.code||"")}</b>`:""}. Maʼlumotlar Cloudflare D1 bazasida saqlanadi.</small>${cfg.tts?`<div style="margin-top:8px"><button type="button" class="btn ghost sm" data-act="ttstest">🔊 Ovozni sinash</button></div>`:""}</div><span class="pill ${cfg.ai?"p-ok":"p-warn"}">${cfg.ai?"AI ✓":"AI yoʻq"}</span></div>`}
+ function status(){return `<div class="set"><div><b>3. Server sozlamalari</b><small>AI${cfg.provider?` (${esc(cfg.provider)})`:""}: ${cfg.ai?"ulangan ✓":"ulanmagan — AI_API_KEY kalitini qoʻshing"}${cfg.aiLast&&!cfg.aiLast.ok?` · <b style="color:#ff9b8a">oxirgi AI xatosi: ${esc(cfg.aiLast.code||"")}${cfg.aiLast.msg?" — "+esc(cfg.aiLast.msg):""}</b>`:""} · Ovoz${cfg.ttsProvider?` (${esc(cfg.ttsProvider)})`:""}: ${cfg.tts?"ulangan ✓":"ulanmagan — multfilmlar yozuv bilan koʻrsatiladi"}${cfg.ttsLast&&!cfg.ttsLast.ok?` · <b style="color:#ff9b8a">oxirgi xato: ${esc(cfg.ttsLast.code||"")}</b>`:""}. Maʼlumotlar Cloudflare D1 bazasida saqlanadi.</small><div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${cfg.ai?`<button type="button" class="btn ghost sm" data-act="aitest">🤖 AI'ni sinash</button>`:""}${cfg.tts?`<button type="button" class="btn ghost sm" data-act="ttstest">🔊 Ovozni sinash</button>`:""}</div></div><span class="pill ${cfg.ai?"p-ok":"p-warn"}">${cfg.ai?"AI ✓":"AI yoʻq"}</span></div>`}
  /* telefon ilovasi (PWA): oʻrnatish tugmasi va offline rejim */
  const UA=navigator.userAgent||"",IOS=/iphone|ipad|ipod/i.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
  const PWA={evt:null,ios:IOS,
@@ -1680,7 +1686,7 @@ const SRV=(()=>{
   :`<p>Ilova bosh ekranda belgicha boʻlib turadi va toʻliq ekranda ochiladi.</p><ol class="pwa-steps">${step(1,`Chrome menyusini oching: yuqori oʻngdagi <b>⋮</b>`)}${step(2,`<b>«Ilovani oʻrnatish»</b> yoki <b>«Bosh ekranga qoʻshish»</b> ni tanlang`)}</ol><div><button type="button" class="btn" data-act="close">Tushunarli</button></div>`;
   openM(`<span class="eyebrow">📲 TELEFONGA OʻRNATISH</span><h2>STCHedu ilovasini oʻrnating</h2>${body}`)}
  async function pwaCopy(){const u=location.origin+"/";try{await navigator.clipboard.writeText(u);toast("Havola nusxalandi: "+u)}catch(e){prompt("Havolani nusxalang:",u)}}
- return{check,login,logout,addAcc,reset,weak,status,sync,pwaBtn,pwaInstall,pwaCopy,ttsTest};
+ return{check,login,logout,addAcc,reset,weak,status,sync,pwaBtn,pwaInstall,pwaCopy,ttsTest,aiTest};
 })();
 
 /* ===== events + init ===== */
@@ -1691,7 +1697,7 @@ const ACT={
  srole:b=>{startRole=b.dataset.r;render()},openlogin:()=>{loginErr="";showPw=false;openM(loginM())},
  pw:()=>{showPw=!showPw;redrawM(loginM())},fill:b=>{$("#l-user").value=b.dataset.u;$("#l-pw").value=b.dataset.p;$("#l-pw").focus()},close:()=>closeM(),
  go:b=>{if(b.dataset.v==="practice"&&Q&&Q.done)Q=null;const u=user();if(b.dataset.v==="tq"&&u&&u.role==="student")all("savollar").filter(q=>q.sid===u.id&&q.reply&&!q.seen).forEach(q=>put("savollar",{...q,seen:true}));go(b.dataset.v)},menu:()=>{menu=!menu;render()},
- pwa:()=>SRV.pwaInstall(),pwacopy:()=>SRV.pwaCopy(),ttstest:()=>SRV.ttsTest(),
+ pwa:()=>SRV.pwaInstall(),pwacopy:()=>SRV.pwaCopy(),ttstest:()=>SRV.ttsTest(),aitest:()=>SRV.aiTest(),
  logout:()=>{if(window.STCH_SERVER)return SRV.logout();me=null;Q=null;closeM();try{localStorage.removeItem(LS+"-s")}catch(e){}V={v:"home"};nav=true;render();scrollTo(0,0)},
  notif:()=>{const u=user(),n=notices(u);openM(`<div class="mi">🔔</div><h2>Bildirishnomalar</h2><p>${n.length?"Sizga yangi xabarlar bor.":"Hozircha yangi xabar yoʻq. Ajoyib!"}</p>${n.slice(0,8).map(([i,t,d,id])=>`<div class="rowi"><span class="ic" style="background:#173c3b">${i}</span><div class="tx"><b>${esc(t)}</b><small>${esc(d)}</small></div>${id&&u.role!=="parent"?`<button type="button" class="btn ghost sm" data-act="${u.role==="teacher"?"tsub":"task"}" data-id="${esc(id)}">Ochish</button>`:""}</div>`).join("")}`)},
  lesson:b=>{go("lesson",b.dataset.id)},subj:b=>{subjF=b.dataset.s;if(V.v!=="lessons")go("lessons");else render()},
