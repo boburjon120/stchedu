@@ -17,7 +17,7 @@ Natijada sayt `https://stchedu.<sizning-nomingiz>.workers.dev` manzilida ishlayd
 | AI kaliti — **bittasi yetarli:** | | |
 | · Google (Gemini) | https://aistudio.google.com → Get API key | Bepul tarifi bor (pastda shartlari) |
 | · Anthropic (Claude) | https://console.anthropic.com → API Keys | Ishlatganingizcha toʻlanadi |
-| Azure Speech kaliti (ovoz uchun) | https://portal.azure.com → Speech service | Ixtiyoriy, bepul tarifi bor |
+| Azure Speech kaliti (ovoz uchun) | https://portal.azure.com → Speech service | Ixtiyoriy: Gemini kaliti boʻlsa, ovoz u bilan ishlaydi |
 
 > AI kalitisiz ham sayt ishlaydi: darsliklardagi tayyor multfilmlar, testlar, streak, ustozga ovozli savol, hordiq — hammasi ishlaydi. Faqat erkin savolga javob, uy vazifasini AI bilan tekshirish va mavzuni AI bilan tushuntirish oʻchiq turadi.
 
@@ -39,7 +39,7 @@ Kompyuter va terminal kerak emas. Bazani, jadvallarni va namuna maʼlumotlarni C
 **Keyinchalik telefondan oʻzgartirish** (Cloudflare paneli → Workers & Pages → stchedu → Settings → Variables and Secrets):
 - admin parolini unutsangiz — `ADMIN_PASSWORD`ni yangi parolga almashtiring;
 - AI kalitini almashtirish — `AI_API_KEY`;
-- ovozni ulash — `AZURE_SPEECH_KEY` va `AZURE_REGION` (masalan, `westeurope`) qoʻshing. Ikkalasini ham **Secret** turida qoʻshing: oddiy «Text» oʻzgaruvchilar keyingi avtomatik yangilanishda oʻchib ketadi.
+- ovoz: Gemini kaliti qoʻshilgan boʻlsa, qahramonlar Gemini ovozida oʻzi gapiradi. Azure ovozini afzal koʻrsangiz, `AZURE_SPEECH_KEY` va `AZURE_REGION` (masalan, `westeurope`) qoʻshing. Ikkalasini ham **Secret** turida qoʻshing: oddiy «Text» oʻzgaruvchilar keyingi avtomatik yangilanishda oʻchib ketadi.
 
 GitHub'dagi nusxangizga oʻzgarish kiritilsa, Cloudflare saytni avtomatik qayta joylaydi.
 
@@ -79,7 +79,11 @@ Jadvallar va namuna maʼlumotlar birinchi ochilishda oʻzi yaratiladi.
 1. Saytni oching, **Admin** rolini tanlang va `admin` login hamda oʻz parolingiz bilan kiring.
 2. «Ulashishga tayyorgarlik» boʻlimida **3. Server sozlamalari** qatorida «AI (Gemini): ulangan ✓» yoki «AI (Claude): ulangan ✓» yozuvi chiqishi kerak.
 
-Ovozlar ulansa: Ayiqcha va Toshbaqa — `uz-UZ-SardorNeural`, Quyoncha — `uz-UZ-MadinaNeural`.
+Ovoz: «Ovoz (Gemini): ulangan ✓» yoki «Ovoz (Azure): ulangan ✓» yozuvi chiqadi. Biror multfilmni oching va qahramonlar gapirayotganini tekshiring.
+- Gemini ovozlari: Ayiqcha — Puck, Quyoncha — Zephyr, Toshbaqa — Charon (sekinroq). Model: `gemini-3.8-flash-lite-tts`.
+- Azure ovozlari: Ayiqcha va Toshbaqa — `uz-UZ-SardorNeural`, Quyoncha — `uz-UZ-MadinaNeural`.
+- Ovoz ketma-ket 3 marta yaratilmasa (masalan, kalitning tarifi ovoz modeliga ruxsat bermasa), sayt ovozni oʻzi oʻchiradi va multfilmlarni yozuv bilan koʻrsatadi.
+- Ovozni butunlay oʻchirish: `wrangler.jsonc` faylida `"TTS_PROVIDER": "off"`.
 
 ---
 

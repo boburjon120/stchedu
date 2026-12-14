@@ -1577,7 +1577,8 @@ const SRV=(()=>{
 
  /* ovoz: server (Azure) orqali */
  let au=null,auDone=null;
- const tts={async speak(text,o={}){await tts.stop();const r=await api("tts",{text:String(text).slice(0,1500),voice:o.voice},{raw:true}),url=URL.createObjectURL(await r.blob()),a=au=new Audio(url);
+ let ttsFails=0;
+ const tts={async speak(text,o={}){await tts.stop();if(ttsFails>=3)throw err("not_granted");let r;try{r=await api("tts",{text:String(text).slice(0,1500),voice:o.voice},{raw:true});ttsFails=0}catch(e){if(e.code!=="cancelled"&&e.code!=="rate_limited")ttsFails++;throw e}const url=URL.createObjectURL(await r.blob()),a=au=new Audio(url);
    return new Promise((res,rej)=>{const fin=x=>{URL.revokeObjectURL(url);if(au===a){au=null;auDone=null}x()};auDone=()=>fin(res);a.onended=()=>fin(res);a.onerror=()=>fin(()=>rej(err("tts_failed")));
     a.play().catch(e=>fin(()=>rej(err(e&&e.name==="NotAllowedError"?"viewer_stopped":"tts_failed"))))})},
   async stop(){if(au){au.pause();const f=auDone;au=null;auDone=null;if(f)f()}}};
@@ -1625,7 +1626,7 @@ const SRV=(()=>{
   try{const k="javoblar/"+id;if(pend[k])await pend[k].catch(()=>{});const b={id};if(img&&s.kind==="photo")b.img=await toImg(img);
    const j=await api("check",b,{signal:ctl.signal});delete busy[id];if(j.doc){CL.javoblar.set(id,{...j.doc,id});if(L.javoblar[id])delete L.javoblar[id]}emit(["javoblar"])}
   catch(e){delete busy[id];if(e.code==="image_rejected")toast("Rasmni oʻqib boʻlmadi: JPG yoki PNG yukla.");render();sync()}}
- function status(){return `<div class="set"><div><b>3. Server sozlamalari</b><small>AI${cfg.provider?` (${esc(cfg.provider)})`:""}: ${cfg.ai?"ulangan ✓":"ulanmagan — AI_API_KEY kalitini qoʻshing"} · Ovoz (Azure): ${cfg.tts?"ulangan ✓":"ulanmagan — multfilmlar yozuv bilan koʻrsatiladi"}. Maʼlumotlar Cloudflare D1 bazasida saqlanadi.</small></div><span class="pill ${cfg.ai?"p-ok":"p-warn"}">${cfg.ai?"AI ✓":"AI yoʻq"}</span></div>`}
+ function status(){return `<div class="set"><div><b>3. Server sozlamalari</b><small>AI${cfg.provider?` (${esc(cfg.provider)})`:""}: ${cfg.ai?"ulangan ✓":"ulanmagan — AI_API_KEY kalitini qoʻshing"} · Ovoz${cfg.ttsProvider?` (${esc(cfg.ttsProvider)})`:""}: ${cfg.tts?"ulangan ✓":"ulanmagan — multfilmlar yozuv bilan koʻrsatiladi"}. Maʼlumotlar Cloudflare D1 bazasida saqlanadi.</small></div><span class="pill ${cfg.ai?"p-ok":"p-warn"}">${cfg.ai?"AI ✓":"AI yoʻq"}</span></div>`}
  return{check,login,logout,addAcc,reset,weak,status,sync};
 })();
 

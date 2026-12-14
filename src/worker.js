@@ -350,21 +350,71 @@ function parseJson(t) {
   try { return JSON.parse(t.slice(a, b + 1)); } catch { fail(502, "bad_json", "AI javobini oʻqib boʻlmadi"); }
 }
 
-/* ---------- ovoz (ixtiyoriy: Azure) ---------- */
+/* ---------- ovoz: Gemini (AI kaliti bilan) yoki Azure ---------- */
+function ttsProvider(env) {
+  const p = String(env.TTS_PROVIDER || "").trim().toLowerCase(), az = !!(env.AZURE_SPEECH_KEY && env.AZURE_REGION), gm = !!aiKeys(env).gemini;
+  if (p === "off") return null;
+  if (p === "azure") return az ? "azure" : null;
+  if (p === "gemini") return gm ? "gemini" : null;
+  return az ? "azure" : gm ? "gemini" : null;
+}
 const VOICES = { rounded: ["uz-UZ-SardorNeural", "+0%", "+0%"], airy: ["uz-UZ-MadinaNeural", "+5%", "+8%"], buttery: ["uz-UZ-SardorNeural", "-12%", "-8%"] };
+// Gemini ovozlari: Ayiqcha — samimiy, Quyoncha — quvnoq, Toshbaqa — sekin va dono
+const GVOICES = {
+  rounded: ["Puck", "Uzbek (Oʻzbek) native speaker. A warm, friendly teddy bear talking to a 7-year-old child; kind and clear"],
+  airy: ["Zephyr", "Uzbek (Oʻzbek) native speaker. A cheerful, lively little bunny talking to a young child; bright and playful"],
+  buttery: ["Charon", "Uzbek (Oʻzbek) native speaker. A calm, wise old turtle explaining a rule to a child; speaking slowly and gently"]
+};
 const xmlEsc = s => String(s).replace(/[<>&'"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" }[c]));
+function b64bytes(b64) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+function wavWrap(pcm, rate) {
+  const h = new DataView(new ArrayBuffer(44)), w = (o, t) => { for (let i = 0; i < 4; i++) h.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, "RIFF"); h.setUint32(4, 36 + pcm.length, true); w(8, "WAVE"); w(12, "fmt "); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+  h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, "data"); h.setUint32(40, pcm.length, true);
+  const out = new Uint8Array(44 + pcm.length); out.set(new Uint8Array(h.buffer), 0); out.set(pcm, 44); return out;
+}
+async function geminiTts(env, text, voiceKey) {
+  const [voice, style] = GVOICES[voiceKey] || GVOICES.airy;
+  const base = env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
+  const r = await fetch(base + "/v1beta/interactions", {
+    method: "POST",
+    headers: { "x-goog-api-key": aiKeys(env).gemini, "content-type": "application/json" },
+    body: JSON.stringify({
+      model: env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts",
+      input: [{ type: "user_input", content: [{ type: "text", text, annotations: [{ type: "speech_metadata", style }] }] }],
+      response_format: { type: "audio", mime_type: "audio/wav" },
+      generation_config: { speech_config: [{ voice }] }
+    })
+  });
+  if (!r.ok) { const t = await r.text(); console.log("gemini tts error", r.status, t.slice(0, 400)); fail(r.status === 429 ? 429 : 502, r.status === 429 ? "rate_limited" : "tts_failed", "Ovoz yaratilmadi"); }
+  const j = await r.json();
+  for (const st of j.steps || []) for (const c of st.content || []) {
+    if (c && c.type === "audio" && c.data) {
+      const bytes = b64bytes(c.data), mt = String(c.mime_type || c.mimeType || "audio/wav").toLowerCase();
+      if (/l16|pcm/.test(mt)) { const m = /rate=(\d+)/.exec(mt); return [wavWrap(bytes, m ? +m[1] : 24000), "audio/wav"]; }
+      return [bytes, mt.startsWith("audio/") ? mt.split(";")[0] : "audio/wav"];
+    }
+  }
+  console.log("gemini tts: no audio", JSON.stringify(j).slice(0, 300));
+  fail(502, "tts_failed", "Ovoz yaratilmadi");
+}
+async function azureTts(env, text, voiceKey) {
+  const [voice, rate, pitch] = VOICES[voiceKey] || VOICES.airy;
+  const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="uz-UZ"><voice name="${voice}"><prosody rate="${rate}" pitch="${pitch}">${xmlEsc(text)}</prosody></voice></speak>`;
+  const r = await fetch(env.AZURE_TTS_URL || `https://${env.AZURE_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`, { method: "POST", headers: { "Ocp-Apim-Subscription-Key": env.AZURE_SPEECH_KEY, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "stchedu" }, body: ssml });
+  if (!r.ok) { console.log("azure tts error", r.status, (await r.text()).slice(0, 300)); fail(r.status === 429 ? 429 : 502, r.status === 429 ? "rate_limited" : "tts_failed", "Ovoz yaratilmadi"); }
+  return [new Uint8Array(await r.arrayBuffer()), "audio/mpeg"];
+}
 async function tts(env, ctx, A, b) {
-  if (!env.AZURE_SPEECH_KEY || !env.AZURE_REGION) fail(503, "tts_off", "Ovoz ulanmagan");
+  const pv = ttsProvider(env); if (!pv) fail(503, "tts_off", "Ovoz ulanmagan");
   const text = str(b.text, 1500).trim(); if (!text) fail(400, "bad_request");
-  const [voice, rate, pitch] = VOICES[b.voice] || VOICES.airy;
-  const key = new Request("https://tts.stchedu.local/" + await sha256(voice + rate + pitch + text));
+  const vk = VOICES[b.voice] ? b.voice : "airy";
+  const key = new Request("https://tts.stchedu.local/" + await sha256(pv + ":" + vk + ":" + text));
   const cache = caches.default, hit = await cache.match(key);
   if (hit) return new Response(hit.body, hit);
   await bump(env, A.U.id + ":tts", +(env.TTS_DAILY || 400));
-  const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="uz-UZ"><voice name="${voice}"><prosody rate="${rate}" pitch="${pitch}">${xmlEsc(text)}</prosody></voice></speak>`;
-  const r = await fetch(env.AZURE_TTS_URL || `https://${env.AZURE_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`, { method: "POST", headers: { "Ocp-Apim-Subscription-Key": env.AZURE_SPEECH_KEY, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "stchedu" }, body: ssml });
-  if (!r.ok) { console.log("tts error", r.status, (await r.text()).slice(0, 300)); fail(502, "tts_failed", "Ovoz yaratilmadi"); }
-  const res = new Response(await r.arrayBuffer(), { headers: { "content-type": "audio/mpeg", "cache-control": "public, max-age=2592000" } });
+  const [bytes, type] = pv === "gemini" ? await geminiTts(env, text, vk) : await azureTts(env, text, vk);
+  const res = new Response(bytes, { headers: { "content-type": type, "cache-control": "public, max-age=2592000" } });
   ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }
@@ -414,7 +464,7 @@ async function route(req, env, ctx, url) {
   if (M === "POST" && req.headers.get("x-stch") !== "1") fail(403, "csrf", "Notoʻgʻri soʻrov");
   const A = await auth(req, env);
 
-  if (p === "/api/config") { const pv = provider(env); return json({ ai: !!pv, provider: pv ? PNAME[pv] : null, tts: !!(env.AZURE_SPEECH_KEY && env.AZURE_REGION) }); }
+  if (p === "/api/config") { const pv = provider(env); return json({ ai: !!pv, provider: pv ? PNAME[pv] : null, tts: !!ttsProvider(env), ttsProvider: ttsProvider(env) === "gemini" ? "Gemini" : ttsProvider(env) ? "Azure" : null }); }
 
   if (p === "/api/login" && M === "POST") {
     const b = await body(req, 10000), login = str(b.login, 60).trim().toLowerCase(), ip = req.headers.get("cf-connecting-ip") || "local";
