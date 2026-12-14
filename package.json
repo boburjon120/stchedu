@@ -1,0 +1,18 @@
+{
+  "name": "stchedu",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate": "wrangler d1 migrations apply stchedu --remote",
+    "db:demo": "wrangler d1 execute stchedu --remote --file seed/demo.sql -y",
+    "db:clean": "wrangler d1 execute stchedu --remote --file seed/clean.sql -y",
+    "admin": "node scripts/admin-parol.mjs",
+    "local:setup": "wrangler d1 migrations apply stchedu --local && wrangler d1 execute stchedu --local --file seed/demo.sql -y"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "type": "module"
+}

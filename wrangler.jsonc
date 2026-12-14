@@ -1,0 +1,32 @@
+{
+  // STCHedu.ai — Cloudflare Workers sozlamasi
+  "name": "stchedu",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-01-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "stchedu",
+      // Telefondan («Deploy to Cloudflare» tugmasi) oʻrnatilsa, Cloudflare bu raqamni oʻzi almashtiradi.
+      // Kompyuterdan oʻrnatilsa: «npx wrangler d1 create stchedu» bergan database_id ni shu yerga qoʻying.
+      "database_id": "9cb56ce3-6526-4fad-878e-3f6ab2778905",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // "1" — namuna oʻquvchilar, ustozlar va vazifalar bilan; "0" — boʻsh baza (faqat birinchi ishga tushishda)
+    "DEMO_DATA": "1",
+    // Ikkala kalit ham qoʻshilgan boʻlsa, qaysi biri ishlatiladi: "claude" yoki "gemini"
+    "AI_PROVIDER": "",
+    "MODEL_MAIN": "claude-sonnet-5-5",
+    "MODEL_QUICK": "claude-haiku-5-5",
+    "GEMINI_MODEL_MAIN": "gemini-3.8-flash",
+    "GEMINI_MODEL_QUICK": "gemini-3.5-flash-lite",
+    "AI_DAILY_STUDENT": "40",
+    "AI_DAILY_STAFF": "300",
+    "TTS_DAILY": "400",
+    "AZURE_REGION": ""
+  },
+  "observability": { "enabled": true }
+}
