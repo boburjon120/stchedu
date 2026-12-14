@@ -1646,22 +1646,29 @@ const SRV=(()=>{
   catch(e){delete busy[id];if(e.code==="image_rejected")toast("Rasmni oʻqib boʻlmadi: JPG yoki PNG yukla.");render();sync()}}
  function status(){return `<div class="set"><div><b>3. Server sozlamalari</b><small>AI${cfg.provider?` (${esc(cfg.provider)})`:""}: ${cfg.ai?"ulangan ✓":"ulanmagan — AI_API_KEY kalitini qoʻshing"} · Ovoz${cfg.ttsProvider?` (${esc(cfg.ttsProvider)})`:""}: ${cfg.tts?"ulangan ✓":"ulanmagan — multfilmlar yozuv bilan koʻrsatiladi"}. Maʼlumotlar Cloudflare D1 bazasida saqlanadi.</small></div><span class="pill ${cfg.ai?"p-ok":"p-warn"}">${cfg.ai?"AI ✓":"AI yoʻq"}</span></div>`}
  /* telefon ilovasi (PWA): oʻrnatish tugmasi va offline rejim */
- const PWA={evt:null,ios:/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),
+ const UA=navigator.userAgent||"",IOS=/iphone|ipad|ipod/i.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+ const PWA={evt:null,ios:IOS,
+  inApp:!!(window.TelegramWebviewProxy||window.TelegramWebview||/Telegram|Instagram|FBAN|FBAV|FB_IAB|Line\/|MicroMessenger|Snapchat|TikTok|musical_ly|; wv\)/i.test(UA)||(IOS&&!/Safari\//.test(UA))),
   standalone:!!((window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone)};
  addEventListener("beforeinstallprompt",e=>{e.preventDefault();PWA.evt=e;render()});
  addEventListener("appinstalled",()=>{PWA.evt=null;PWA.standalone=true;toast("STCHedu telefoningizga oʻrnatildi! 🎉");render()});
  if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(e=>console.warn("sw",e)));
- function pwaBtn(where){if(PWA.standalone||(!PWA.evt&&!PWA.ios))return"";
+ function pwaBtn(where){if(PWA.standalone||(!PWA.evt&&!PWA.ios&&!PWA.inApp))return"";
   return where==="top"?`<button type="button" class="ib" data-act="pwa" aria-label="Ilovani oʻrnatish" title="Ilovani telefonga oʻrnatish">📲</button>`:`<button type="button" class="btn ghost pwa-b" data-act="pwa">📲 Telefonga oʻrnatish</button>`}
- async function pwaInstall(){if(PWA.evt){const e=PWA.evt;try{await e.prompt();const c=await e.userChoice;if(c&&c.outcome==="accepted")PWA.evt=null}catch(x){PWA.evt=null}render();return}
-  openM(`<span class="eyebrow">📲 TELEFONGA OʻRNATISH</span><h2>STCHedu ilovasini oʻrnating</h2>
-  <p>Ilova bosh ekranda belgicha boʻlib turadi va toʻliq ekranda ochiladi.</p>
-  <ol class="pwa-steps"><li><span class="n">1</span><span>Safari pastidagi <b>Ulashish</b> tugmasini bosing <span class="kbd">⬆︎</span></span></li>
-  <li><span class="n">2</span><span>Roʻyxatni pastga surib, <b>«Bosh ekranga qoʻshish»</b> (Add to Home Screen) ni tanlang</span></li>
-  <li><span class="n">3</span><span>Yuqoridagi <b>«Qoʻshish»</b> (Add) tugmasini bosing</span></li></ol>
-  <p class="mut" style="font-size:13.5px">Chrome'da: manzil satridagi <b>Ulashish ⬆︎</b> → <b>«Bosh ekranga qoʻshish»</b>.</p>
-  <div><button type="button" class="btn" data-act="close">Tushunarli</button></div>`)}
- return{check,login,logout,addAcc,reset,weak,status,sync,pwaBtn,pwaInstall};
+ const step=(n,h)=>`<li><span class="n">${n}</span><span>${h}</span></li>`;
+ async function pwaInstall(){if(PWA.evt&&!PWA.inApp){const e=PWA.evt;try{await e.prompt();const c=await e.userChoice;if(c&&c.outcome==="accepted")PWA.evt=null}catch(x){PWA.evt=null}render();return}
+  const br=PWA.ios?"Safari":"Chrome";
+  const body=PWA.inApp?`<p>Siz saytni <b>Telegram</b> (yoki boshqa ilova) ichida ochgansiz. Bu yerdan ilovani oʻrnatib boʻlmaydi — avval saytni <b>${br}</b> brauzerida oching.</p>
+  <ol class="pwa-steps">${step(1,`Yuqori oʻng burchakdagi <b>•••</b> (yoki <b>⋮</b>) tugmasini bosing`)}${step(2,`<b>«${br}'da ochish»</b> yoki <b>«Brauzerda ochish»</b> ni tanlang`)}${step(3,`${br} ochilgach, shu yerdagi <b>📲 Telefonga oʻrnatish</b> tugmasini yana bosing`)}</ol>
+  <p class="mut" style="font-size:13.5px">Menyuda bunday band boʻlmasa, havolani nusxalab, ${br}'ga oʻzingiz qoʻying.</p>
+  <div class="row" style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn" data-act="pwacopy">🔗 Havolani nusxalash</button><button type="button" class="btn ghost" data-act="close">Yopish</button></div>`
+  :PWA.ios?`<p>Ilova bosh ekranda belgicha boʻlib turadi va toʻliq ekranda ochiladi.</p>
+  <ol class="pwa-steps">${step(1,`Safari'da <b>Ulashish</b> tugmasini bosing <span class="kbd">⬆︎</span>. Yangi iOS'da u <b>•••</b> tugmasi ichida: <b>•••</b> → <b>Ulashish</b>`)}${step(2,`Roʻyxatni pastga surib, <b>«Bosh ekranga qoʻshish»</b> (Add to Home Screen) ni tanlang. Koʻrinmasa, eng pastdagi <b>«Amallarni tahrirlash»</b> (Edit Actions) orqali qoʻshing`)}${step(3,`<b>«Veb-ilova sifatida ochish»</b> yoqilgan qolsin va <b>«Qoʻshish»</b> (Add) ni bosing`)}</ol>
+  <div><button type="button" class="btn" data-act="close">Tushunarli</button></div>`
+  :`<p>Ilova bosh ekranda belgicha boʻlib turadi va toʻliq ekranda ochiladi.</p><ol class="pwa-steps">${step(1,`Chrome menyusini oching: yuqori oʻngdagi <b>⋮</b>`)}${step(2,`<b>«Ilovani oʻrnatish»</b> yoki <b>«Bosh ekranga qoʻshish»</b> ni tanlang`)}</ol><div><button type="button" class="btn" data-act="close">Tushunarli</button></div>`;
+  openM(`<span class="eyebrow">📲 TELEFONGA OʻRNATISH</span><h2>STCHedu ilovasini oʻrnating</h2>${body}`)}
+ async function pwaCopy(){const u=location.origin+"/";try{await navigator.clipboard.writeText(u);toast("Havola nusxalandi: "+u)}catch(e){prompt("Havolani nusxalang:",u)}}
+ return{check,login,logout,addAcc,reset,weak,status,sync,pwaBtn,pwaInstall,pwaCopy};
 })();
 
 /* ===== events + init ===== */
@@ -1672,7 +1679,7 @@ const ACT={
  srole:b=>{startRole=b.dataset.r;render()},openlogin:()=>{loginErr="";showPw=false;openM(loginM())},
  pw:()=>{showPw=!showPw;redrawM(loginM())},fill:b=>{$("#l-user").value=b.dataset.u;$("#l-pw").value=b.dataset.p;$("#l-pw").focus()},close:()=>closeM(),
  go:b=>{if(b.dataset.v==="practice"&&Q&&Q.done)Q=null;const u=user();if(b.dataset.v==="tq"&&u&&u.role==="student")all("savollar").filter(q=>q.sid===u.id&&q.reply&&!q.seen).forEach(q=>put("savollar",{...q,seen:true}));go(b.dataset.v)},menu:()=>{menu=!menu;render()},
- pwa:()=>SRV.pwaInstall(),
+ pwa:()=>SRV.pwaInstall(),pwacopy:()=>SRV.pwaCopy(),
  logout:()=>{if(window.STCH_SERVER)return SRV.logout();me=null;Q=null;closeM();try{localStorage.removeItem(LS+"-s")}catch(e){}V={v:"home"};nav=true;render();scrollTo(0,0)},
  notif:()=>{const u=user(),n=notices(u);openM(`<div class="mi">🔔</div><h2>Bildirishnomalar</h2><p>${n.length?"Sizga yangi xabarlar bor.":"Hozircha yangi xabar yoʻq. Ajoyib!"}</p>${n.slice(0,8).map(([i,t,d,id])=>`<div class="rowi"><span class="ic" style="background:#173c3b">${i}</span><div class="tx"><b>${esc(t)}</b><small>${esc(d)}</small></div>${id&&u.role!=="parent"?`<button type="button" class="btn ghost sm" data-act="${u.role==="teacher"?"tsub":"task"}" data-id="${esc(id)}">Ochish</button>`:""}</div>`).join("")}`)},
  lesson:b=>{go("lesson",b.dataset.id)},subj:b=>{subjF=b.dataset.s;if(V.v!=="lessons")go("lessons");else render()},
