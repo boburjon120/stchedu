@@ -6,7 +6,14 @@
 <meta name="theme-color" content="#0a1020">
 <title>STCHedu.ai</title>
 <meta name="description" content="STCHedu.ai — 1–4-sinf oʻquvchilari uchun quvnoq taʼlim platformasi: qahramonlar mavzuni multfilmda tushuntiradi, mini test, ota-ona oynasi, ustozga ovozli savol.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230a1020'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%2338e1c8'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="STCHedu">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="alternate icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230a1020'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%2338e1c8'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -357,6 +364,14 @@ dl.vocab{margin:8px 0 0;display:grid;gap:8px}dl.vocab div{padding:8px 12px;borde
 details.plan{margin-top:10px}details.plan summary{cursor:pointer;font-weight:700;color:#86efac}details.plan table{margin-top:8px}details.plan td.num{white-space:nowrap;width:70px}
 .btn.sm{color:#f6fffe}.btn.ghost.sm{color:#d9e7f8}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* telefon ilovasi (PWA) */
+.pwa-b{margin-left:10px}
+.pwa-steps{list-style:none;padding:0;margin:14px 0;display:grid;gap:10px}
+.pwa-steps li{display:flex;gap:12px;align-items:flex-start;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:12px 14px;line-height:1.45}
+.pwa-steps .n{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#38e1c8;color:#08201c;font-weight:800;font-size:14px}
+.pwa-steps .kbd{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:7px;background:rgba(255,255,255,.12);font-size:13px;margin-left:4px}
+@media (max-width:560px){.pwa-b{margin:10px 0 0;width:100%}}
+@media (display-mode:standalone){.foot{padding-bottom:calc(18px + env(safe-area-inset-bottom))}}
 
 </style>
 </head>
@@ -692,7 +707,7 @@ function del(c,id){T.add(c+"/"+id);delete L[c][id];saveLocal();render();if(mode=
 async function startLocal(msg){try{const r=await fetch("seed.json");if(r.ok){const j=await r.json();COLS.forEach(c=>{D[c]={};(Array.isArray(j[c])?j[c]:[]).forEach(o=>{if(o&&o.id)D[c][o.id]=o})})}}catch(e){}mode="local";note=msg;loadLocal();render()}
 function stopSubs(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[]}
 function sub(){const got=new Set(),fresh=new Set();
- timer=setTimeout(()=>{if(mode==="wait"){stopSubs();startLocal("Server javob bermadi: namuna maʼlumotlar bilan ishlayapsiz, oʻzgarishlar faqat shu brauzerda saqlanadi.")}else if(fresh.size<COLS.length){note="Maʼlumotlar eskirgan boʻlishi mumkin: server hali javob bermadi.";render()}},10000);
+ timer=setTimeout(()=>{if(mode==="wait"&&window.STCH_SERVER){note="Internet aloqasi yoʻq. Ulanganingizda maʼlumotlar oʻzi yuklanadi.";render();return}if(mode==="wait"){stopSubs();startLocal("Server javob bermadi: namuna maʼlumotlar bilan ishlayapsiz, oʻzgarishlar faqat shu brauzerda saqlanadi.")}else if(fresh.size<COLS.length){note="Maʼlumotlar eskirgan boʻlishi mumkin: server hali javob bermadi.";render()}},10000);
  COLS.forEach(c=>unsubs.push(db.collection(c).onSnapshot(s=>{const m={};s.docs.forEach(d=>{if(d.exists){const v=d.data();if(v&&typeof v==="object")m[d.id]={...v,id:d.id}}});D[c]=m;
   for(const id in L[c])if(m[id]&&(+m[id].u||0)>=(+L[c][id].u||0))delete L[c][id];got.add(c);if(!s.metadata.fromCache)fresh.add(c);if(mode==="wait"&&got.size===COLS.length)mode="db";
   if(fresh.size===COLS.length){clearTimeout(timer);if(note.startsWith("Maʼlumotlar eskirgan"))note=""}render()},
@@ -1247,7 +1262,7 @@ function startV(){const r=startRole,gr=r==="student"||r==="teacher";
  <p>Mavzuni tanla yoki savolingni yoz. Yozish qiyin boʻlsa, ovoz bilan ayt yoki rasm yukla. Ayiqcha, Quyoncha va Toshbaqa qisqa multfilmda tushuntiradi, keyin 2 ta savol bilan tekshiramiz.</p>
  <span class="lbl">Kim sifatida kirasiz?</span><div class="roles">${["student","parent","teacher","admin"].map(k=>`<button type="button" class="role" data-act="srole" data-r="${k}" aria-pressed="${k===r}"><span>${RICON[k]}</span>${ROLE[k]}</button>`).join("")}</div>
  ${gr?`<label class="lbl" for="s-grade">${r==="teacher"?"Qaysi sinf bilan ishlaysiz?":"Sinfingni tanla"}</label><select id="s-grade" data-change="sgrade">${[1,2,3,4].map(g=>`<option value="${g}" ${g===startGrade?"selected":""}>${g}-sinf</option>`).join("")}</select>`:""}
- <div><button type="button" class="btn go" data-act="openlogin" ${mode==="wait"?"disabled":""}>${mode==="wait"?"Yuklanmoqda…":"Boshlash →"}</button></div>
+ <div><button type="button" class="btn go" data-act="openlogin" ${mode==="wait"?"disabled":""}>${mode==="wait"?"Yuklanmoqda…":"Boshlash →"}</button>${window.STCH_SERVER?SRV.pwaBtn("start"):""}</div>
  <div class="perks"><span>🎤 Ovoz bilan soʻra</span><span>⭐ Yulduzcha yut</span><span>♡ Ota-onang koʻrib turadi</span></div></div>
  <div class="art" aria-hidden="true"><div class="orbit"></div><div class="planet"></div>${castArt("big")}<span class="star" style="left:22%;top:10%">✧</span><span class="star" style="right:14%;top:6%;font-size:44px">✦</span>
  <div class="fl" style="left:0;top:12%"><span>🎈</span> Ayiqcha koʻrsatadi</div><div class="fl" style="right:0;top:20%"><span>🔢</span> Quyoncha sanaydi</div><div class="fl" style="left:4%;bottom:2%"><span>📜</span> Toshbaqa qoidani eslatadi</div></div></div>
@@ -1284,7 +1299,7 @@ function topbar(u){const g=gradeOf(u),navs=NAVS[u.role]||[],cur=V.v==="lesson"?"
  <nav class="nav ${menu?"open":""}" id="nav" aria-label="Asosiy menyu">${navs.map(([k,i,n])=>`<button type="button" data-act="go" data-v="${k}" ${cur===k?'aria-current="page"':""}><span aria-hidden="true">${i}</span>${n}${k==="tqs"?(()=>{const c=all("savollar").filter(q=>q.tid===u.id&&!q.reply).length;return c?`<span class="cnt hot">${c}</span>`:""})():""}</button>`).join("")}</nav>
  <div class="tools">${u.role==="teacher"?`<select id="t-grade" data-change="tgrade" aria-label="Sinfni tanlash">${(u.grades||[1,2,3,4]).map(x=>`<option value="${x}" ${+x===grade?"selected":""}>${x}-sinf</option>`).join("")}</select>`:""}
  ${st?`<span class="ctr" title="Yigʻilgan yulduzlar">⭐ <b>${fmtN(st.stars)}</b></span>${u.role==="student"?`<button type="button" class="streak ${st.today?"lit":""}" data-act="go" data-v="streak" title="Kunlik streak">🔥 <b>${st.streak}</b><small>kun</small></button>`:`<span class="streak" title="Ketma-ket oʻqish">🔥 <b>${st.streak}</b><small>kun</small></span>`}`:""}
- <button type="button" class="ib" data-act="notif" aria-label="Bildirishnomalar">🔔${notices(u).length?"<i></i>":""}</button>
+ ${window.STCH_SERVER?SRV.pwaBtn("top"):""}<button type="button" class="ib" data-act="notif" aria-label="Bildirishnomalar">🔔${notices(u).length?"<i></i>":""}</button>
  <div class="chip"><span class="av">${esc(initials(u.name).slice(0,1))}</span><span class="cp"><b>${esc(u.name)}</b><small>${esc(sub)}</small></span></div>
  <button type="button" class="ib" data-act="logout" aria-label="Hisobdan chiqish" title="Hisobdan chiqish">↪</button>
  <button type="button" class="ib burger" data-act="menu" aria-expanded="${menu}" aria-controls="nav" aria-label="Menyu">☰</button></div></div></header>`}
@@ -1548,7 +1563,9 @@ const SRV=(()=>{
     for(const x of j.docs||[]){const m=CL[x.col];if(!m)continue;if(x.del)m.delete(x.id);else m.set(x.id,{...x.data,id:x.id});ch.add(x.col)}
     since=j.now;if(j.more)again=true;const wasFirst=!first;first=true;if(ch.size)emit([...ch]);if(wasFirst)afterFirst()}while(again)}
    catch(e){if(!first)setTimeout(sync,3000)}finally{syncing=null;schedule()}})();return syncing}
- function afterFirst(){const u=user();if(!u)return;if(u.role==="student")setTimeout(()=>applyFreeze(u.id),300);
+ function afterFirst(){if(mode!=="db"){mode="db";render()}if(note.startsWith("Internet aloqasi")){note="";render()}
+  if(me&&!bootUser)api("me").then(m=>{bootUser=m.user;if(!m.user){me=null;clearLocal();render()}}).catch(()=>{});
+  const u=user();if(!u)return;if(u.role==="student")setTimeout(()=>applyFreeze(u.id),300);
   let w=null;try{w=sessionStorage.getItem("stch-wel");sessionStorage.removeItem("stch-wel")}catch(e){}if(w&&u.role==="student")setTimeout(()=>welShow(u),200);else if(w)toast(`${u.name} · ${ROLE[u.role]} hisobi ochildi`)}
  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&first)sync()});addEventListener("focus",()=>{if(first)sync()});
  const db={collection:c=>({
@@ -1597,7 +1614,8 @@ const SRV=(()=>{
      try{r.start()}catch(e){rej(err("error"))}})},
    async stop(){if(rec)try{rec.stop()}catch(e){}}}}
 
- const boot=(async()=>{try{const[c,m]=await Promise.all([api("config").catch(()=>({})),api("me").catch(()=>({user:null}))]);cfg={...cfg,...c};bootUser=m.user;
+ const boot=(async()=>{try{const[c,m]=await Promise.all([api("config").catch(()=>({})),api("me").catch(e=>({user:null,offline:e.code==="unavailable"}))]);cfg={...cfg,...c};bootUser=m.user;
+   if(m.offline){toast("Internet aloqasi yoʻq. Ulanganingizda maʼlumotlar oʻzi yuklanadi.");return}
    if(!bootUser&&me){me=null;clearLocal();render()}else if(bootUser&&me!==bootUser.id){me=bootUser.id;render()}}catch(e){}})();
  window.claude={use:async k=>{await boot;
   if(k==="db")return db;if(k==="sample")return cfg.ai?sample:null;if(k==="tts")return cfg.tts?tts:null;if(k==="dictation")return mkDict();if(k==="user")return{can:async()=>true};return null}};
@@ -1627,7 +1645,23 @@ const SRV=(()=>{
    const j=await api("check",b,{signal:ctl.signal});delete busy[id];if(j.doc){CL.javoblar.set(id,{...j.doc,id});if(L.javoblar[id])delete L.javoblar[id]}emit(["javoblar"])}
   catch(e){delete busy[id];if(e.code==="image_rejected")toast("Rasmni oʻqib boʻlmadi: JPG yoki PNG yukla.");render();sync()}}
  function status(){return `<div class="set"><div><b>3. Server sozlamalari</b><small>AI${cfg.provider?` (${esc(cfg.provider)})`:""}: ${cfg.ai?"ulangan ✓":"ulanmagan — AI_API_KEY kalitini qoʻshing"} · Ovoz${cfg.ttsProvider?` (${esc(cfg.ttsProvider)})`:""}: ${cfg.tts?"ulangan ✓":"ulanmagan — multfilmlar yozuv bilan koʻrsatiladi"}. Maʼlumotlar Cloudflare D1 bazasida saqlanadi.</small></div><span class="pill ${cfg.ai?"p-ok":"p-warn"}">${cfg.ai?"AI ✓":"AI yoʻq"}</span></div>`}
- return{check,login,logout,addAcc,reset,weak,status,sync};
+ /* telefon ilovasi (PWA): oʻrnatish tugmasi va offline rejim */
+ const PWA={evt:null,ios:/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),
+  standalone:!!((window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone)};
+ addEventListener("beforeinstallprompt",e=>{e.preventDefault();PWA.evt=e;render()});
+ addEventListener("appinstalled",()=>{PWA.evt=null;PWA.standalone=true;toast("STCHedu telefoningizga oʻrnatildi! 🎉");render()});
+ if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(e=>console.warn("sw",e)));
+ function pwaBtn(where){if(PWA.standalone||(!PWA.evt&&!PWA.ios))return"";
+  return where==="top"?`<button type="button" class="ib" data-act="pwa" aria-label="Ilovani oʻrnatish" title="Ilovani telefonga oʻrnatish">📲</button>`:`<button type="button" class="btn ghost pwa-b" data-act="pwa">📲 Telefonga oʻrnatish</button>`}
+ async function pwaInstall(){if(PWA.evt){const e=PWA.evt;try{await e.prompt();const c=await e.userChoice;if(c&&c.outcome==="accepted")PWA.evt=null}catch(x){PWA.evt=null}render();return}
+  openM(`<span class="eyebrow">📲 TELEFONGA OʻRNATISH</span><h2>STCHedu ilovasini oʻrnating</h2>
+  <p>Ilova bosh ekranda belgicha boʻlib turadi va toʻliq ekranda ochiladi.</p>
+  <ol class="pwa-steps"><li><span class="n">1</span><span>Safari pastidagi <b>Ulashish</b> tugmasini bosing <span class="kbd">⬆︎</span></span></li>
+  <li><span class="n">2</span><span>Roʻyxatni pastga surib, <b>«Bosh ekranga qoʻshish»</b> (Add to Home Screen) ni tanlang</span></li>
+  <li><span class="n">3</span><span>Yuqoridagi <b>«Qoʻshish»</b> (Add) tugmasini bosing</span></li></ol>
+  <p class="mut" style="font-size:13.5px">Chrome'da: manzil satridagi <b>Ulashish ⬆︎</b> → <b>«Bosh ekranga qoʻshish»</b>.</p>
+  <div><button type="button" class="btn" data-act="close">Tushunarli</button></div>`)}
+ return{check,login,logout,addAcc,reset,weak,status,sync,pwaBtn,pwaInstall};
 })();
 
 /* ===== events + init ===== */
@@ -1638,6 +1672,7 @@ const ACT={
  srole:b=>{startRole=b.dataset.r;render()},openlogin:()=>{loginErr="";showPw=false;openM(loginM())},
  pw:()=>{showPw=!showPw;redrawM(loginM())},fill:b=>{$("#l-user").value=b.dataset.u;$("#l-pw").value=b.dataset.p;$("#l-pw").focus()},close:()=>closeM(),
  go:b=>{if(b.dataset.v==="practice"&&Q&&Q.done)Q=null;const u=user();if(b.dataset.v==="tq"&&u&&u.role==="student")all("savollar").filter(q=>q.sid===u.id&&q.reply&&!q.seen).forEach(q=>put("savollar",{...q,seen:true}));go(b.dataset.v)},menu:()=>{menu=!menu;render()},
+ pwa:()=>SRV.pwaInstall(),
  logout:()=>{if(window.STCH_SERVER)return SRV.logout();me=null;Q=null;closeM();try{localStorage.removeItem(LS+"-s")}catch(e){}V={v:"home"};nav=true;render();scrollTo(0,0)},
  notif:()=>{const u=user(),n=notices(u);openM(`<div class="mi">🔔</div><h2>Bildirishnomalar</h2><p>${n.length?"Sizga yangi xabarlar bor.":"Hozircha yangi xabar yoʻq. Ajoyib!"}</p>${n.slice(0,8).map(([i,t,d,id])=>`<div class="rowi"><span class="ic" style="background:#173c3b">${i}</span><div class="tx"><b>${esc(t)}</b><small>${esc(d)}</small></div>${id&&u.role!=="parent"?`<button type="button" class="btn ghost sm" data-act="${u.role==="teacher"?"tsub":"task"}" data-id="${esc(id)}">Ochish</button>`:""}</div>`).join("")}`)},
  lesson:b=>{go("lesson",b.dataset.id)},subj:b=>{subjF=b.dataset.s;if(V.v!=="lessons")go("lessons");else render()},

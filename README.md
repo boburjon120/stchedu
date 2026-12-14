@@ -87,6 +87,18 @@ Ovoz: «Ovoz (Gemini): ulangan ✓» yoki «Ovoz (Azure): ulangan ✓» yozuvi c
 
 ---
 
+## Telefonga ilova qilib oʻrnatish (bepul)
+
+Sayt telefonga ilova boʻlib oʻrnatiladi (PWA). Bosh ekranda Ayiqcha belgisi paydo boʻladi, sayt toʻliq ekranda ochiladi.
+
+- **Android (Chrome):** saytni oching → **📲 Telefonga oʻrnatish** tugmasi yoki brauzer menyusidagi (⋮) **«Ilovani oʻrnatish»**.
+- **iPhone (Safari):** **Ulashish ⬆︎** → **«Bosh ekranga qoʻshish»** → **«Qoʻshish»**.
+- Kompyuterda ham (Chrome, Edge) manzil satridagi oʻrnatish belgisi orqali oʻrnatsa boʻladi.
+
+Internet yoʻqligida ilova ochiladi va «Internet aloqasi yoʻq» deb koʻrsatadi. Internet qaytganda maʼlumotlar oʻzi yuklanadi.
+
+---
+
 ## Havolani bolalarga berishdan oldin
 
 Agar `db:demo` ishlatgan boʻlsangiz, namuna hisoblarning parollari ochiq. Ular kirish oynasida koʻrinib turadi.
