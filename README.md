@@ -39,7 +39,7 @@ Kompyuter va terminal kerak emas. Bazani, jadvallarni va namuna maʼlumotlarni C
 **Keyinchalik telefondan oʻzgartirish** (Cloudflare paneli → Workers & Pages → stchedu → Settings → Variables and Secrets):
 - admin parolini unutsangiz — `ADMIN_PASSWORD`ni yangi parolga almashtiring;
 - AI kalitini almashtirish — `AI_API_KEY`;
-- ovozni ulash — `AZURE_SPEECH_KEY` (Secret) va `AZURE_REGION` (masalan, `westeurope`) qoʻshing.
+- ovozni ulash — `AZURE_SPEECH_KEY` va `AZURE_REGION` (masalan, `westeurope`) qoʻshing. Ikkalasini ham **Secret** turida qoʻshing: oddiy «Text» oʻzgaruvchilar keyingi avtomatik yangilanishda oʻchib ketadi.
 
 GitHub'dagi nusxangizga oʻzgarish kiritilsa, Cloudflare saytni avtomatik qayta joylaydi.
 
@@ -68,7 +68,7 @@ Node.js (20 yoki undan yangi) kerak: https://nodejs.org → **LTS**.
    npx wrangler secret put ADMIN_PASSWORD
    npx wrangler secret put AI_API_KEY
    ```
-6. Ovoz (ixtiyoriy): `npx wrangler secret put AZURE_SPEECH_KEY`, keyin `wrangler.jsonc` faylida `"AZURE_REGION": "westeurope"` deb yozib, yana `npm run deploy`.
+6. Ovoz (ixtiyoriy): `npx wrangler secret put AZURE_SPEECH_KEY` va `npx wrangler secret put AZURE_REGION` (masalan, `westeurope`).
 
 Jadvallar va namuna maʼlumotlar birinchi ochilishda oʻzi yaratiladi.
 
