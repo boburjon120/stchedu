@@ -497,7 +497,7 @@ async function doInit(env) {
     st.push(DB.prepare("INSERT OR IGNORE INTO meta (k,v) VALUES ('seeded',?)").bind(any ? "existing" : demo ? "demo" : "clean"));
     await DB.batch(st);
   }
-  const pw = String(env.ADMIN_PASSWORD || "");
+  const pw = String(env.ADMIN_PASSWORD || "").trim(); // nusxalashda qoʻshilib qolgan boʻsh joylar olib tashlanadi
   if (pw) {
     const h = await sha256("admin-secret:" + pw);
     const [m, c] = await Promise.all([DB.prepare("SELECT v FROM meta WHERE k='admin_secret'").first(), DB.prepare("SELECT 1 AS x FROM creds WHERE uid='u-admin'").first()]);
@@ -508,6 +508,7 @@ async function doInit(env) {
         DB.prepare("DELETE FROM creds WHERE login='admin' AND uid<>'u-admin'"),
         DB.prepare("INSERT INTO creds (uid,login,hash,weak) VALUES ('u-admin','admin',?,0) ON CONFLICT(uid) DO UPDATE SET login='admin', hash=excluded.hash, weak=0").bind(await makeHash(pw)),
         DB.prepare("DELETE FROM sessions WHERE uid='u-admin'"),
+        DB.prepare("DELETE FROM usage WHERE k LIKE 'fail:%'"), // yangi parol — notoʻgʻri urinishlar hisobi nolga
         DB.prepare("INSERT INTO meta (k,v) VALUES ('admin_secret',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(h)
       ]);
     }
@@ -520,7 +521,7 @@ async function route(req, env, ctx, url) {
   if (M === "POST" && req.headers.get("x-stch") !== "1") fail(403, "csrf", "Notoʻgʻri soʻrov");
   const A = await auth(req, env);
 
-  if (p === "/api/config") { const pv = provider(env), rs = await env.DB.prepare("SELECT k, v FROM meta WHERE k IN ('tts_last','ai_last')").all().catch(() => ({ results: [] })); const ml = {}; for (const x of rs.results || []) { try { ml[x.k] = JSON.parse(x.v); } catch {} } return json({ ai: !!pv, provider: pv ? PNAME[pv] : null, aiLast: ml.ai_last || null, ttsLast: ml.tts_last || null, tts: !!ttsProvider(env), ttsProvider: ttsProvider(env) === "gemini" ? "Gemini" : ttsProvider(env) ? "Azure" : null }); }
+  if (p === "/api/config") { const pv = provider(env), rs = await env.DB.prepare("SELECT k, v FROM meta WHERE k IN ('tts_last','ai_last')").all().catch(() => ({ results: [] })); const ml = {}; for (const x of rs.results || []) { try { ml[x.k] = JSON.parse(x.v); } catch {} } const adm = await env.DB.prepare("SELECT 1 AS x FROM creds WHERE uid='u-admin'").first().catch(() => null); return json({ admin: !!adm, ai: !!pv, provider: pv ? PNAME[pv] : null, aiLast: ml.ai_last || null, ttsLast: ml.tts_last || null, tts: !!ttsProvider(env), ttsProvider: ttsProvider(env) === "gemini" ? "Gemini" : ttsProvider(env) ? "Azure" : null }); }
 
   if (p === "/api/login" && M === "POST") {
     const b = await body(req, 10000), login = str(b.login, 60).trim().toLowerCase(), ip = req.headers.get("cf-connecting-ip") || "local";
