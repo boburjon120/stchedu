@@ -1596,16 +1596,20 @@ const SRV=(()=>{
     shuning uchun bitta audio element birinchi teginishda «ochiladi» va keyin hamma gaplar shu orqali ijro etiladi */
  const AU=new Audio();AU.preload="auto";AU.setAttribute("playsinline","");AU.setAttribute("webkit-playsinline","");
  const SILENT="data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
- let auOk=false,auP=null,auDone=null,ttsFails=0;
+ let auOk=false,auP=null,auDone=null,ttsFails=0,ttsGen=0,ttsCtl=null;
  function auUnlock(){if(auOk||auP||auDone)return;try{AU.src=SILENT;const p=AU.play();auP=Promise.resolve(p).then(()=>{auOk=true}).catch(()=>{}).finally(()=>{auP=null})}catch(e){}}
  ["pointerdown","touchend","click","keydown"].forEach(t=>addEventListener(t,auUnlock,{capture:true,passive:true}));
- const tts={async speak(text,o={}){await tts.stop();if(ttsFails>=3)throw err("not_granted");let r;
-   try{r=await api("tts",{text:String(text).slice(0,1500),voice:o.voice},{raw:true});ttsFails=0}catch(e){if(e.code!=="cancelled"&&e.code!=="rate_limited")ttsFails++;throw e}
-   const blob=await r.blob();if(auP)await auP;const url=URL.createObjectURL(blob);
+ const tts={async speak(text,o={}){await tts.stop();const my=++ttsGen;if(ttsFails>=3)throw err("not_granted");const ctl=ttsCtl=new AbortController();let r,blob;
+   try{r=await api("tts",{text:String(text).slice(0,1500),voice:o.voice},{raw:true,signal:ctl.signal});blob=await r.blob();ttsFails=0}
+   catch(e){if(my!==ttsGen||e.code==="cancelled"||(e&&e.name==="AbortError"))return;if(e.code!=="rate_limited")ttsFails++;throw e}
+   if(my!==ttsGen)return;if(auP)await auP;if(my!==ttsGen)return;if(ttsCtl===ctl)ttsCtl=null;const url=URL.createObjectURL(blob);
    return new Promise((res,rej)=>{const fin=x=>{AU.onended=AU.onerror=null;URL.revokeObjectURL(url);if(auDone===done)auDone=null;x()};const done=()=>fin(res);auDone=done;
     AU.onended=done;AU.onerror=()=>fin(()=>rej(err("tts_failed")));AU.src=url;
     try{const p=AU.play();if(p)p.catch(e=>{if(auDone===done)fin(()=>rej(err(e&&e.name==="NotAllowedError"?"viewer_stopped":"tts_failed")))})}catch(e){fin(()=>rej(err("tts_failed")))}})},
-  async stop(){if(auDone){try{AU.pause()}catch(e){}const f=auDone;auDone=null;f()}}};
+  async stop(){ttsGen++;if(ttsCtl){try{ttsCtl.abort()}catch(e){}ttsCtl=null}if(auDone){try{AU.pause()}catch(e){}const f=auDone;auDone=null;f()}else if(auOk&&!AU.paused){try{AU.pause()}catch(e){}}}};
+ // ilova yopilsa yoki boshqa ilovaga oʻtilsa — ovoz va multfilm toʻxtaydi
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)return;tts.stop();try{if(X&&TH.playing){thStop();thCtl()}}catch(e){}});
+ addEventListener("pagehide",()=>{tts.stop()});
  async function aiTest(){if(!sampleFn){toast("AI ulanmagan: AI_API_KEY kalitini qoʻshing.",6000);return}
   toast("🤖 Sinov multfilmi tayyorlanmoqda… 20–40 soniya kuting",45000);
   try{const r=await sampleFn.json(scenePrompt({g:2,text:"Nega qishda suv muzlaydi?",ctx:"",img:false,prev:"",wrong:""}));const sc=cleanScene(r);
